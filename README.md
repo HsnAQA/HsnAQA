@@ -20,14 +20,15 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h4>🔐 Beyond the Password</h4>
-      A cybersecurity awareness site with a password-habits survey, a public results dashboard and admin reports.
+      <h4>🔐 CipherAware</h4>
+      A cybersecurity learning platform: a security-awareness survey with a public dashboard, plus an interactive cryptography lab with Caesar, transposition, DES, RSA and Diffie-Hellman tools.
       <br /><br />
       <img src="https://img.shields.io/badge/Next.js-11111b?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js" />
+      <img src="https://img.shields.io/badge/TypeScript-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
       <img src="https://img.shields.io/badge/Supabase-3fcf8e?style=flat-square&logo=supabase&logoColor=white" alt="Supabase" />
       <img src="https://img.shields.io/badge/Tailwind-0ea5e9?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
       <br /><br />
-      <a href="https://survey-425.vercel.app"><img src="https://img.shields.io/badge/Open_live-238636?style=for-the-badge&logo=vercel&logoColor=white" alt="Open Beyond the Password" /></a>
+      <a href="https://cipheraware.vercel.app"><img src="https://img.shields.io/badge/Open_live-238636?style=for-the-badge&logo=vercel&logoColor=white" alt="Open CipherAware" /></a>
     </td>
     <td width="50%" valign="top">
       <h4>📐 <a href="https://github.com/HsnAQA/estimate-456">estimate-456</a></h4>
