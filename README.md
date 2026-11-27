@@ -4,8 +4,6 @@
 
 <img width="100%" src="assets/rain.svg" alt="Hassan Asiri. Wake up, Hassan... Follow the white rabbit." />
 
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0a66c2?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/hassan-aq-asiri/)
-[![X](https://img.shields.io/badge/@ihAQA__-11111b?style=for-the-badge&logo=x&logoColor=white)](https://x.com/ihAQA_)
 [![Email](https://img.shields.io/badge/Email-238636?style=for-the-badge&logo=gmail&logoColor=white)](mailto:hassan.aq.asiri@gmail.com)
 
 </div>
