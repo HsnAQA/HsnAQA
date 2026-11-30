@@ -284,10 +284,12 @@ function analyze({ user, repos }) {
 
   return {
     total: commits.length,
+    weeks: user.contributionsCollection.contributionCalendar.weeks.slice(-52).map(w => w.contributionDays.reduce((a, d) => a + d.contributionCount, 0)),
     contributions: user.contributionsCollection.contributionCalendar.totalContributions,
     added,
     deleted,
     age,
+    joined: `${MONTHS[created.getUTCMonth()]} ${created.getUTCFullYear()}`,
     c30: sum(last30),
     c30change: change(sum(last30), sum(prior30)),
     a30: activeDays(last30),
@@ -325,244 +327,94 @@ function analyze({ user, repos }) {
 
 const MONO = "'Cascadia Mono','Consolas','DejaVu Sans Mono','Menlo','Courier New',monospace"
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-const SHADES = ['#00ff41', '#00b8a9', '#7cf29c', '#f2c14e', '#4ea8de', '#9d8df1']
-const CAT_COLOR = { Feature: '#00ff41', Fix: '#4ea8de', Documentation: '#00b8a9', Maintenance: '#d4e157', Refactor: '#f2a541', Test: '#9d8df1', Other: '#4f6355' }
+const SHADES = ['#00ff41', '#00b8a9', '#7cf29c', '#f2c14e', '#4ea8de', '#5d8268']
 
-const panel = (x, y, w, h, title, sub) =>
-  `<rect class="panel" x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/>` +
-  (title ? `<text class="ptitle" x="${x + 18}" y="${y + 28}">${esc(title)}</text>` : '') +
-  (sub ? `<text class="psub" x="${x + 18}" y="${y + 46}">${esc(sub)}</text>` : '')
-
-const badge = (x, y, pct) => {
-  if (pct === null) return `<rect class="pill" x="${x - 46}" y="${y}" width="46" height="20" rx="10"/><text class="pilltext" x="${x - 23}" y="${y + 14}" text-anchor="middle">new</text>`
-  const up = pct >= 0
-  const label = `${up ? '+' : ''}${pct}%`
-  const w = 18 + label.length * 7.4
-  return `<rect class="${up ? 'pill' : 'pill down'}" x="${x - w}" y="${y}" width="${w}" height="20" rx="10"/><text class="${up ? 'pilltext' : 'pilltext down'}" x="${x - w / 2}" y="${y + 14}" text-anchor="middle">${up ? '&#8593;' : '&#8595;'} ${label}</text>`
-}
-
-function smooth(points) {
-  let d = `M${points[0][0].toFixed(1)},${points[0][1].toFixed(1)}`
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i - 1] || points[i]
-    const p1 = points[i]
-    const p2 = points[i + 1]
-    const p3 = points[i + 2] || p2
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6]
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6]
-    d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`
-  }
-  return d
-}
-
-function niceMax(v) {
-  if (v <= 5) return 5
-  const step = Math.pow(10, Math.floor(Math.log10(v)))
-  for (const m of [1, 2, 2.5, 5, 10]) if (m * step >= v) return m * step
-  return 10 * step
+// The six headline tiles, strongest real values only.
+function heroes(s) {
+  const list = [
+    [compact(s.added), ['lines of code', 'written']],
+    [compact(s.total), ['commits', 'all time']],
+    [compact(s.contributions), ['contributions', 'last year']],
+    [compact(s.c30), ['commits', 'last 30 days']],
+    [String(s.repoCount), ['repositories', s.privateCount ? `${s.privateCount} private` : 'public']],
+    [s.age, ['on GitHub', 'since ' + s.joined]],
+  ]
+  // A numeric tile that would look weak gives way to a stronger real value.
+  const spare = [
+    [String(s.records.busyDay), ['commits in one day', s.records.busyDayOn]],
+    [compact(s.deleted), ['lines', 'removed']],
+  ]
+  return list.map((t, i) => (i < 5 && Number(t[0]) < 10 && spare.length ? spare.shift() : t))
 }
 
 function render(s) {
   const W = 900
+  const H = 330
   let o = ''
 
-  // header
-  o += `<text class="title" x="14" y="38">SYSTEM TELEMETRY // ${esc(login.toUpperCase())}<tspan class="cursor"> _</tspan></text>`
-  o += `<text class="kicker" x="14" y="60">&gt; Live development metrics, updated daily</text>`
-  o += `<text class="mid" x="${W - 14}" y="38" text-anchor="end">${esc(s.contributions)} contributions</text>`
-  o += `<text class="psub" x="${W - 14}" y="60" text-anchor="end">last year  |  ${s.publicCount} public, ${s.privateCount} private repositories</text>`
-
-  // row 1: headline numbers
-  let y = 74
-  o += panel(12, y, 430, 88)
-  const head = [['Total commits', compact(s.total)], ['Lines added', compact(s.added)], ['Lines deleted', compact(s.deleted)], ['Account age', s.age]]
-  head.forEach(([label, value], i) => {
-    const x = 12 + 18 + i * 104
-    if (i) o += `<line class="sep" x1="${x - 10}" y1="${y + 18}" x2="${x - 10}" y2="${y + 70}"/>`
-    o += `<text class="small" x="${x}" y="${y + 30}">${label}</text><text class="big" x="${x}" y="${y + 66}">${esc(value)}</text>`
-  })
-  const mini = (x, label, value, pct) => {
-    o += panel(x, y, 213, 88)
-    o += `<text class="label" x="${x + 18}" y="${y + 30}">${label}</text><text class="small" x="${x + 195}" y="${y + 30}" text-anchor="end">last 30 days</text>`
-    o += `<text class="big" x="${x + 18}" y="${y + 68}">${esc(value)}</text>` + badge(x + 195, y + 52, pct)
-  }
-  mini(452, 'Commits', s.c30, s.c30change)
-  mini(675, 'Active days', s.a30, s.a30change)
-
-  // row 2: commit activity and languages
-  y = 174
-  o += panel(12, y, 560, 250, 'Commit activity', 'Daily commits over the last 30 days')
-  o += `<circle class="dot" cx="345" cy="${y + 24}" r="4"/><text class="small" x="354" y="${y + 28}">Last 30 days</text>`
-  o += `<line class="prior" x1="446" y1="${y + 24}" x2="466" y2="${y + 24}"/><text class="small" x="472" y="${y + 28}">Prior 30 days</text>`
-  const gx = 52
-  const gw = 500
-  const gy = y + 70
-  const gh = 140
-  const max = niceMax(Math.max(...s.last30, ...s.prior30, 1))
-  for (let k = 0; k <= 3; k++) {
-    const yy = gy + gh - (k / 3) * gh
-    o += `<line class="grid" x1="${gx}" y1="${yy}" x2="${gx + gw}" y2="${yy}"/><text class="axis" x="${gx - 8}" y="${yy + 4}" text-anchor="end">${Math.round((k / 3) * max)}</text>`
-  }
-  const pts = a => a.map((v, i) => [gx + (i / 29) * gw, gy + gh - (v / max) * gh])
-  const lp = pts(s.last30)
-  o += `<path class="area" d="${smooth(lp)} L${gx + gw},${gy + gh} L${gx},${gy + gh} Z"/>`
-  o += `<path class="prior" fill="none" d="${smooth(pts(s.prior30))}"/>`
-  o += `<path class="line" fill="none" d="${smooth(lp)}"/>`
-  const peak = s.last30.indexOf(Math.max(...s.last30))
-  if (s.last30[peak] > 0) {
-    const [px, py] = lp[peak]
-    const day = new Date(Date.parse(s.today) - (29 - peak) * DAY).toISOString().slice(0, 10)
-    const bx = Math.min(px + 12, gx + gw - 120)
-    o += `<line class="peakline" x1="${px}" y1="${gy}" x2="${px}" y2="${gy + gh}"/><circle class="peak" cx="${px}" cy="${py}" r="5"/>`
-    o += `<rect class="tip" x="${bx}" y="${gy - 4}" width="116" height="40" rx="6"/><text class="small" x="${bx + 10}" y="${gy + 12}">${fmtDay(day)}</text><text class="tipv" x="${bx + 10}" y="${gy + 29}">${plural(s.last30[peak], 'commit')}</text>`
-  }
-  ;[0, 7, 14, 21, 29].forEach(i => {
-    const day = new Date(Date.parse(s.today) - (29 - i) * DAY).toISOString().slice(0, 10)
-    o += `<text class="axis" x="${gx + (i / 29) * gw}" y="${gy + gh + 20}" text-anchor="middle">${i === 29 ? 'Today' : fmtDay(day)}</text>`
-  })
-
-  o += panel(584, y, 304, 250, 'Language distribution', `${(s.langBytes / 1048576).toFixed(1)} MB of code in ${s.repoCount} repositories`)
-  const cx = 660
-  const cy = y + 150
-  const r = 52
-  const circ = 2 * Math.PI * r
-  let acc = 0
-  s.langTop.forEach((l, i) => {
-    const len = l.share * circ
-    o += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${SHADES[i]}" stroke-width="18" stroke-dasharray="${Math.max(0, len - 2).toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${(-acc).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>`
-    acc += len
-    const ly = y + 92 + i * 24
-    o += `<circle cx="742" cy="${ly - 4}" r="5" fill="${SHADES[i]}"/><text class="label" x="754" y="${ly}">${esc(l.name.length > 13 ? l.name.slice(0, 12) + '.' : l.name)}</text><text class="small" x="872" y="${ly}" text-anchor="end">${Math.round(l.share * 100)}%</text>`
-  })
-  if (s.langTop[0]) {
-    o += `<text class="small" x="${cx}" y="${cy - 6}" text-anchor="middle">${esc(s.langTop[0].name.split(' ')[0])}</text><text class="mid" x="${cx}" y="${cy + 16}" text-anchor="middle">${Math.round(s.langTop[0].share * 100)}%</text>`
-  }
-
-  // row 3: categories and CI
-  y = 436
-  o += panel(12, y, 560, 250, 'Commit categories', 'Classified by commit message prefix and keywords')
-  const totalCat = s.cats.reduce((a, [, n]) => a + n, 0) || 1
-  s.cats.forEach(([name, n], i) => {
-    const ly = y + 78 + i * 24
-    o += `<rect x="30" y="${ly - 9}" width="9" height="9" rx="2" fill="${CAT_COLOR[name]}"/><text class="label strong" x="48" y="${ly}">${name}</text>`
-    o += `<text class="label strong" x="196" y="${ly}" text-anchor="end">${n}</text><text class="small" x="240" y="${ly}" text-anchor="end">${Math.round((n / totalCat) * 100)}%</text>`
-    o += `<rect x="48" y="${ly + 6}" width="${Math.max(4, (n / totalCat) * 192).toFixed(1)}" height="3" rx="1.5" fill="${CAT_COLOR[name]}"/>`
-  })
-  o += `<line class="sep" x1="258" y1="${y + 64}" x2="258" y2="${y + 230}"/>`
-  const bx0 = 300
-  const bw = 248
-  const by = y + 208
-  const bh = 130
-  const monthTotals = s.monthKeys.map(k => sum([...s.monthly.get(k).values()]))
-  const bmax = niceMax(Math.max(1, ...monthTotals))
-  for (let k = 0; k <= 3; k++) {
-    const yy = by - (k / 3) * bh
-    o += `<line class="grid" x1="${bx0}" y1="${yy}" x2="${bx0 + bw}" y2="${yy}"/><text class="axis" x="${bx0 - 8}" y="${yy + 4}" text-anchor="end">${Math.round((k / 3) * bmax)}</text>`
-  }
-  s.monthKeys.forEach((k, i) => {
-    const x = bx0 + 4 + i * (bw / 12)
-    let top = by
-    for (const [name] of s.cats) {
-      const n = s.monthly.get(k).get(name) || 0
-      if (!n) continue
-      const h = (n / bmax) * bh
-      top -= h
-      o += `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="13" height="${Math.max(1, h - 1).toFixed(1)}" rx="1.5" fill="${CAT_COLOR[name]}"/>`
-    }
-    if (i % 2 === 0) o += `<text class="axis" x="${(x + 6.5).toFixed(1)}" y="${by + 18}" text-anchor="middle">${MONTHS[Number(k.slice(5)) - 1]}</text>`
-  })
-
-  o += panel(584, y, 304, 250, 'Continuous integration', 'GitHub Actions runs in my repositories')
-  const rcx = 650
-  const rcy = y + 112
-  const rr = 40
-  const rc = 2 * Math.PI * rr
-  o += `<circle class="ringbg" cx="${rcx}" cy="${rcy}" r="${rr}" fill="none" stroke-width="9"/>`
-  o += `<circle cx="${rcx}" cy="${rcy}" r="${rr}" fill="none" stroke="#00ff41" stroke-width="9" stroke-linecap="round" stroke-dasharray="${((s.ci.rate / 100) * rc).toFixed(2)} ${rc.toFixed(2)}" transform="rotate(-90 ${rcx} ${rcy})"/>`
-  o += `<text class="mid" x="${rcx}" y="${rcy + 4}" text-anchor="middle">${s.ci.rate.toFixed(1)}%</text><text class="axis" x="${rcx}" y="${rcy + 20}" text-anchor="middle">success</text>`
-  ;[['Succeeded', s.ci.ok, '#00ff41'], ['Failed', s.ci.failed, '#ff5c5c'], ['Skipped', s.ci.skipped, '#6b7d70'], ['Median time', `${s.ci.median}s`, null]].forEach(([label, v, color], i) => {
-    const ly = y + 84 + i * 22
-    if (color) o += `<circle cx="722" cy="${ly - 4}" r="4" fill="${color}"/>`
-    o += `<text class="label" x="732" y="${ly}">${label}</text><text class="label strong" x="872" y="${ly}" text-anchor="end">${v}</text>`
-  })
-  o += `<line class="sep" x1="602" y1="${y + 182}" x2="870" y2="${y + 182}"/>`
-  o += `<text class="small" x="602" y="${y + 206}">Latest run</text><text class="label" x="872" y="${y + 206}" text-anchor="end">${s.ci.latest ? `${s.ci.latest.ok ? 'Succeeded' : 'Failed'}, ${s.ci.latest.day}` : '-'}</text>`
-  o += `<text class="small" x="602" y="${y + 230}">Total runs</text><text class="label" x="872" y="${y + 230}" text-anchor="end">${s.ci.ok + s.ci.failed + s.ci.skipped}</text>`
-
-  // row 4: repositories and records
-  y = 698
-  o += panel(12, y, 560, 290, 'Repositories', 'Most recent commits first')
-  const cols = [[30, 'Repository', 'start'], [180, 'Status', 'start'], [252, 'Language', 'start'], [378, 'Commits', 'end'], [442, 'Lines', 'end'], [474, 'PRs', 'end'], [554, 'Last commit', 'end']]
-  cols.forEach(([x, t, a]) => (o += `<text class="small" x="${x}" y="${y + 78}" text-anchor="${a}">${t}</text>`))
-  o += `<line class="sep" x1="30" y1="${y + 88}" x2="554" y2="${y + 88}"/>`
-  s.rows.forEach((row, i) => {
-    const ry = y + 114 + i * 30
-    const name = row.name.length > 17 ? row.name.slice(0, 16) + '.' : row.name
-    o += `<text class="label ${row.private ? '' : 'strong'}" x="30" y="${ry}">${esc(name)}</text>`
-    o += `<rect class="${row.active ? 'pill' : 'pill idle'}" x="180" y="${ry - 14}" width="56" height="20" rx="5"/><text class="${row.active ? 'pilltext' : 'pilltext idle'}" x="208" y="${ry}" text-anchor="middle">${row.active ? 'Active' : 'Stable'}</text>`
-    o += `<text class="label" x="252" y="${ry}">${esc(row.lang.length > 12 ? row.lang.slice(0, 11) + '.' : row.lang)}</text>`
-    o += `<text class="label strong" x="378" y="${ry}" text-anchor="end">${row.commits}</text><text class="label plus" x="442" y="${ry}" text-anchor="end">+${compact(row.lines)}</text>`
-    o += `<text class="label" x="474" y="${ry}" text-anchor="end">${row.prs || '-'}</text><text class="label" x="554" y="${ry}" text-anchor="end">${row.last}</text>`
-    if (i < s.rows.length - 1) o += `<line class="grid" x1="30" y1="${ry + 12}" x2="554" y2="${ry + 12}"/>`
-  })
-
-  o += panel(584, y, 304, 290, 'Activity records', 'Streaks and peak activity')
-  const rec = s.records
-  const cells = [
-    ['Current streak', plural(rec.current, 'day'), rec.current ? `since ${rec.currentFrom}` : 'starts today'],
-    ['Longest streak', plural(rec.longest, 'day'), rec.longestRange],
-    ['Busiest day', plural(rec.busyDay, 'commit'), rec.busyDayOn],
-    ['Busiest month', plural(rec.busyMonth, 'commit'), rec.busyMonthOn],
-    ['Top weekday', rec.weekday, `${rec.weekdayShare}% of commits`],
-    ['Peak hour', rec.hour, 'local time, UTC+3'],
-  ]
-  cells.forEach(([label, value, note], i) => {
-    const x = i % 2 ? 744 : 602
-    const cy2 = y + 80 + Math.floor(i / 2) * 68
-    o += `<text class="small" x="${x}" y="${cy2}">${label}</text><text class="mid" x="${x}" y="${cy2 + 22}">${esc(value)}</text><text class="axis" x="${x}" y="${cy2 + 38}">${esc(note)}</text>`
-    if (i % 2 === 0) o += `<line class="sep" x1="732" y1="${cy2 - 12}" x2="732" y2="${cy2 + 42}"/>`
-    if (i < 4 && i % 2 === 0) o += `<line class="sep" x1="602" y1="${cy2 + 52}" x2="870" y2="${cy2 + 52}"/>`
-  })
-
+  o += `<text class="title" x="24" y="44">SYSTEM TELEMETRY // ${esc(login.toUpperCase())}<tspan class="cursor"> _</tspan></text>`
+  o += `<text class="kicker" x="24" y="68">&gt; Live development metrics, updated daily</text>`
   const updated = local(new Date(NOW).toISOString())
-  o += `<text class="axis" x="14" y="1012">updated ${fmtDay(dayKey(updated))} ${updated.getUTCFullYear()}, ${String(updated.getUTCHours()).padStart(2, '0')}:${String(updated.getUTCMinutes()).padStart(2, '0')} UTC+3</text>`
-  o += `<text class="axis" x="${W - 14}" y="1012" text-anchor="end">commits on default branches of my own repositories</text>`
+  o += `<text class="axis" x="${W - 24}" y="44" text-anchor="end">last sync</text>`
+  o += `<text class="kicker" x="${W - 24}" y="68" text-anchor="end">${fmtDay(dayKey(updated))} ${updated.getUTCFullYear()}</text>`
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="1024" viewBox="0 0 ${W} 1024" role="img" data-scope="${s.privateCount ? 'full' : 'public'}" aria-label="GitHub statistics for ${esc(login)}">
+  // hero tiles
+  const tw = 134
+  heroes(s).forEach(([value, label], i) => {
+    const x = 24 + i * (tw + 9)
+    o += `<rect class="tile" x="${x}" y="88" width="${tw}" height="92" rx="10"/>`
+    o += `<text class="big" x="${x + tw / 2}" y="134" text-anchor="middle">${esc(value)}</text>`
+    label.forEach((t, k) => (o += `<text class="${k ? 'axis' : 'label'}" x="${x + tw / 2}" y="${158 + k * 14}" text-anchor="middle">${esc(t)}</text>`))
+  })
+
+  // languages bar
+  o += `<text class="head" x="24" y="214">&gt; top languages</text>`
+  let x = 24
+  const bw = 400
+  s.langTop.forEach((l, i) => {
+    const w = l.share * bw
+    o += `<rect x="${x.toFixed(1)}" y="226" width="${Math.max(1, w - 2).toFixed(1)}" height="10" rx="2" fill="${SHADES[i]}"/>`
+    x += w
+  })
+  s.langTop.forEach((l, i) => {
+    const col = i % 2
+    const row = Math.floor(i / 2)
+    const lx = 24 + col * 205
+    const ly = 260 + row * 20
+    const name = l.name.length > 16 ? l.name.slice(0, 15) + '.' : l.name
+    o += `<circle cx="${lx + 4}" cy="${ly - 4}" r="4" fill="${SHADES[i]}"/><text class="label" x="${lx + 14}" y="${ly}">${esc(name)}</text><text class="value" x="${lx + 190}" y="${ly}" text-anchor="end">${(l.share * 100).toFixed(1)}%</text>`
+  })
+
+  // 52 week activity strip
+  const gx = 470
+  o += `<text class="head" x="${gx}" y="214">&gt; activity, last 52 weeks</text>`
+  o += `<text class="axis" x="${W - 24}" y="214" text-anchor="end">peak ${Math.max(...s.weeks)} a week</text>`
+  const peak = Math.max(1, ...s.weeks)
+  const step = (W - 24 - gx) / s.weeks.length
+  const base = 306
+  const gh = 74
+  s.weeks.forEach((v, i) => {
+    const h = v ? Math.max(3, (v / peak) * gh) : 2
+    o += `<rect class="${v ? 'bar' : 'track'}" x="${(gx + i * step).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${(step - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5"/>`
+  })
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" data-scope="${s.privateCount ? 'full' : 'public'}" aria-label="GitHub statistics for ${esc(login)}">
 <style>
 text { font-family: ${MONO}; fill: #c9f5d4; }
-.panel { fill: #0a110c; stroke: #1d3a25; }
-.kicker { fill: #00ff41; font-size: 13px; opacity: .8; }
 .title { fill: #00ff41; font-size: 26px; font-weight: 700; letter-spacing: 2px; }
 .cursor { animation: blink 1.1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-.ptitle { fill: #e8fff0; font-size: 15px; font-weight: 700; }
-.psub, .small { fill: #7fa98a; font-size: 11.5px; }
-.label { font-size: 12.5px; }
-.strong { fill: #e8fff0; font-weight: 700; }
-.plus { fill: #00ff41; }
-.big { fill: #e8fff0; font-size: 27px; font-weight: 700; }
-.mid { fill: #e8fff0; font-size: 18px; font-weight: 700; }
-.axis { fill: #5d8268; font-size: 10.5px; }
-.tipv { fill: #e8fff0; font-size: 13px; font-weight: 700; }
-.sep { stroke: #1d3a25; }
-.grid { stroke: #14271a; }
-.line { stroke: #00ff41; stroke-width: 2.4; }
-.prior { stroke: #5d8268; stroke-width: 1.4; stroke-dasharray: 5 4; }
-.area { fill: rgba(0, 255, 65, 0.08); }
-.dot { fill: #00ff41; }
-.peak { fill: #0a110c; stroke: #00ff41; stroke-width: 2.4; }
-.peakline { stroke: #00ff41; stroke-width: 1; stroke-dasharray: 2 3; opacity: .6; }
-.tip { fill: #0f1c13; stroke: #1d3a25; }
-.pill { fill: rgba(0, 255, 65, 0.1); stroke: rgba(0, 255, 65, 0.45); }
-.pilltext { fill: #00ff41; font-size: 11px; font-weight: 700; }
-.pill.down { fill: rgba(255, 92, 92, 0.1); stroke: rgba(255, 92, 92, 0.45); }
-.pilltext.down { fill: #ff7a7a; }
-.pill.idle { fill: rgba(127, 169, 138, 0.08); stroke: #2b4733; }
-.pilltext.idle { fill: #7fa98a; }
-.ringbg { stroke: #14271a; }
+.kicker { fill: #00ff41; font-size: 13px; opacity: .8; }
+.tile { fill: #0a110c; stroke: #1d3a25; }
+.big { fill: #e8fff0; font-size: 30px; font-weight: 700; }
+.label { fill: #7fa98a; font-size: 12px; }
+.value { fill: #e8fff0; font-size: 12px; font-weight: 700; }
+.head { fill: #00ff41; font-size: 13px; font-weight: 700; }
+.axis { fill: #5d8268; font-size: 11px; }
+.bar { fill: #00ff41; }
+.track { fill: #14271a; }
 </style>
-<rect width="${W}" height="1024" rx="14" fill="#050a06"/>
+<rect width="${W}" height="${H}" rx="14" fill="#050a06" stroke="#1d3a25"/>
 ${o}
 </svg>
 `
