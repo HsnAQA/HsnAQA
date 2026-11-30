@@ -23,13 +23,19 @@ jobs:
 
       - name: Build stats.svg
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.STATS_TOKEN || secrets.GITHUB_TOKEN }}
         run: node scripts/build-stats.js dist ${{ github.repository_owner }}
 
       - name: Publish to the output branch
         run: |
           git fetch origin output || true
           git worktree add out origin/output 2>/dev/null || git worktree add --orphan -b output out
+          # Without STATS_TOKEN the run only sees public repositories, so it
+          # keeps an existing image that already includes private ones.
+          if grep -q 'data-scope="public"' dist/stats.svg && grep -qs 'data-scope="full"' out/stats.svg; then
+            echo "Keeping the existing full stats.svg. Add a STATS_TOKEN secret to refresh it."
+            exit 0
+          fi
           cp dist/stats.svg out/stats.svg
           cd out
           git config user.name "github-actions[bot]"

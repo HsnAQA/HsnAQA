@@ -17,7 +17,7 @@ I care about software that is private by default, accessible in both Arabic and 
 
 ### Statistics
 
-<img width="100%" src="https://raw.githubusercontent.com/HsnAQA/HsnAQA/output/stats.svg" alt="GitHub statistics: contributions in the last year, current and longest streak, public repositories, top languages and weekly activity" />
+<picture><img width="100%" src="https://raw.githubusercontent.com/HsnAQA/HsnAQA/output/stats.svg" alt="GitHub statistics" /></picture>
 
 ### Live projects
 
